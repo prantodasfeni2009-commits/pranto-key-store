@@ -98,9 +98,11 @@ alter table public.categories enable row level security;
 alter table public.collections enable row level security;
 alter table public.private_credentials enable row level security;
 
+drop policy if exists "Profiles are readable by their owner" on public.profiles;
 create policy "Profiles are readable by their owner"
   on public.profiles for select to authenticated using (id = (select auth.uid()));
 
+drop policy if exists "Owner manages own categories" on public.categories;
 create policy "Owner manages own categories"
   on public.categories for all to authenticated
   using (owner_id = (select auth.uid()) and exists (
@@ -110,20 +112,24 @@ create policy "Owner manages own categories"
     select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'owner'
   ));
 
+drop policy if exists "Published collections are public" on public.collections;
 create policy "Published collections are public"
   on public.collections for select to anon, authenticated using (visibility = 'public');
+drop policy if exists "Owner reads own collections" on public.collections;
 create policy "Owner reads own collections"
   on public.collections for select to authenticated using (
     owner_id = (select auth.uid()) and exists (
       select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'owner'
     )
   );
+drop policy if exists "Owner inserts own collections" on public.collections;
 create policy "Owner inserts own collections"
   on public.collections for insert to authenticated with check (
     owner_id = (select auth.uid()) and exists (
       select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'owner'
     )
   );
+drop policy if exists "Owner updates own collections" on public.collections;
 create policy "Owner updates own collections"
   on public.collections for update to authenticated
   using (owner_id = (select auth.uid()) and exists (
@@ -132,6 +138,7 @@ create policy "Owner updates own collections"
   with check (owner_id = (select auth.uid()) and exists (
     select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'owner'
   ));
+drop policy if exists "Owner deletes own collections" on public.collections;
 create policy "Owner deletes own collections"
   on public.collections for delete to authenticated using (
     owner_id = (select auth.uid()) and exists (
@@ -139,6 +146,7 @@ create policy "Owner deletes own collections"
     )
   );
 
+drop policy if exists "Owner manages own encrypted credentials" on public.private_credentials;
 create policy "Owner manages own encrypted credentials"
   on public.private_credentials for all to authenticated
   using (exists (
@@ -158,21 +166,25 @@ values
   ('private-screenshots', 'private-screenshots', false, 10485760, array['image/jpeg','image/png','image/webp'])
 on conflict (id) do nothing;
 
+drop policy if exists "Public can read collection thumbnails" on storage.objects;
 create policy "Public can read collection thumbnails"
   on storage.objects for select to anon, authenticated
   using (bucket_id = 'collection-thumbnails');
+drop policy if exists "Owner uploads own collection media" on storage.objects;
 create policy "Owner uploads own collection media"
   on storage.objects for insert to authenticated with check (
     bucket_id in ('collection-thumbnails', 'private-screenshots')
     and (storage.foldername(name))[1] = (select auth.uid())::text
     and exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'owner')
   );
+drop policy if exists "Owner updates own collection media" on storage.objects;
 create policy "Owner updates own collection media"
   on storage.objects for update to authenticated using (
     bucket_id in ('collection-thumbnails', 'private-screenshots')
     and (storage.foldername(name))[1] = (select auth.uid())::text
     and exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'owner')
   );
+drop policy if exists "Owner deletes own collection media" on storage.objects;
 create policy "Owner deletes own collection media"
   on storage.objects for delete to authenticated using (
     bucket_id in ('collection-thumbnails', 'private-screenshots')
